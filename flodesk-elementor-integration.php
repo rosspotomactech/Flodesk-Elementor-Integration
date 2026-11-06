@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Flodesk Integration for Elementor Forms
  * Description: Integrates Elementor Pro Forms with Flodesk REST API, including field mapping and conditional segment assignment.
- * Version: 1.0.1
+ * Version: 1.0.3
  * Tested up to: 7.0.2
  * Requires PHP: 7.4
  * Author: Potomac Technologies, LLC
@@ -22,7 +22,7 @@ $puc_file = FLODESK_ELEMENTOR_PATH . 'plugin-update-checker/plugin-update-checke
 if ( file_exists( $puc_file ) ) {
 	require_once $puc_file;
 
-	$flodeskUpdateChecker = \YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker(
+	$flodeskUpdateChecker = \YahnisElsts\PluginUpdateChecker\v6\PucFactory::buildUpdateChecker(
 		'https://github.com/rosspotomactech/Flodesk-Elementor-Integration/',
 		__FILE__,
 		'flodesk-elementor-integration'

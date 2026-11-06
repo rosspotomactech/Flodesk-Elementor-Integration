@@ -21,6 +21,7 @@ error_log
 # Composer & Node files (Exclude these if you ever add a build process later)
 node_modules/
 vendor/
+!plugin-update-checker/vendor/
 npm-debug.log
 yarn-error.log
 
