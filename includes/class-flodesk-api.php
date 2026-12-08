@@ -9,7 +9,8 @@ class Flodesk_API {
 	private $api_base = 'https://api.flodesk.com/v1/';
 
 	public function __construct( $api_key = '' ) {
-		$this->api_key = ! empty( $api_key ) ? $api_key : get_option( 'flodesk_api_key', '' );
+		$raw_key       = ! empty( $api_key ) ? $api_key : Flodesk_Settings::get_api_key();
+		$this->api_key = trim( sanitize_text_field( (string) $raw_key ) );
 	}
 
 	private function get_headers() {
@@ -25,11 +26,16 @@ class Flodesk_API {
 			return new WP_Error( 'missing_key', __( 'Flodesk API Key is missing.', 'flodesk-elementor' ) );
 		}
 
+		$json_body = wp_json_encode( $payload );
+		if ( false === $json_body ) {
+			return new WP_Error( 'json_encode_error', __( 'Failed to encode Flodesk request payload.', 'flodesk-elementor' ) );
+		}
+
 		$response = wp_remote_post(
 			$this->api_base . 'subscribers',
 			array(
 				'headers' => $this->get_headers(),
-				'body'    => wp_json_encode( $payload ),
+				'body'    => $json_body,
 				'timeout' => 15,
 			)
 		);
@@ -72,16 +78,19 @@ class Flodesk_API {
 		);
 
 		if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) !== 200 ) {
+			set_transient( 'flodesk_segments_options', array(), 5 * MINUTE_IN_SECONDS );
 			return array();
 		}
 
-		$body = json_decode( wp_remote_retrieve_body( $response ), true );
-		$segments = isset( $body['data'] ) ? $body['data'] : array();
+		$body     = json_decode( wp_remote_retrieve_body( $response ), true );
+		$segments = ( is_array( $body ) && isset( $body['data'] ) && is_array( $body['data'] ) ) ? $body['data'] : array();
 
 		$options = array();
 		foreach ( $segments as $segment ) {
-			// Save as [ id => name ] mapping
-			$options[ $segment['id'] ] = $segment['name'];
+			if ( is_array( $segment ) && isset( $segment['id'], $segment['name'] ) && is_scalar( $segment['id'] ) && is_scalar( $segment['name'] ) ) {
+				// Save as [ id => name ] mapping
+				$options[ (string) $segment['id'] ] = (string) $segment['name'];
+			}
 		}
 
 		// Cache for 1 hour

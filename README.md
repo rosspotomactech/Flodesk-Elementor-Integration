@@ -1,6 +1,6 @@
 # Flodesk Integration for Elementor Forms
 
-**Version:** 1.0.3
+**Version:** 1.0.4
 
 **Tested up to:** WordPress 7.0.2
 
@@ -123,6 +123,15 @@ wp transient delete update_plugins && wp plugin update flodesk-elementor-integra
 * The plugin uses the Flodesk `/v1/subscribers` and `/v1/segments` endpoints.
 * The `plugin-update-checker/` directory is committed to the repository and must stay inside the plugin folder for automatic updates to work.
 * Publishing a GitHub release runs the **Build plugin ZIP** workflow, which attaches `flodesk-elementor-integration.zip` to the release. Files listed in `.distignore` are left out of the ZIP. To release a new version, update the `Version` header in `flodesk-elementor-integration.php` and this README, then publish a release tagged with the matching version (e.g., `v1.0.2`).
+
+---
+
+## Changelog
+
+### 1.0.4
+* Security: escape Elementor repeater `title_field` templates to prevent stored XSS.
+* Security: stop echoing the stored Flodesk API key back into the settings form, support defining `FLODESK_API_KEY` in `wp-config.php`, validate `optin_ip` with `FILTER_VALIDATE_IP`, and add `uninstall.php` to clean up plugin data on deletion.
+* Fix: return `$element` from `on_export()` so Elementor template exports are not broken, safely handle array form field values, clear cached segments when the API key changes, avoid fetching segments on front-end page loads, cache failed segment lookups briefly, and avoid breaking visitor submissions on Flodesk API errors.
 
 ---
 
