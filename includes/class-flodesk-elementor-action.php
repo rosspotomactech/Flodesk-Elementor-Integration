@@ -19,9 +19,11 @@ class Flodesk_Elementor_Action extends Action_Base {
 	}
 
 	public function register_settings_section( $widget ) {
-		$api = new Flodesk_API();
-		// Fetch segments from API for dropdown mapping
-		$segment_options = $api->get_segments_options();
+		$segment_options = array();
+		if ( is_admin() || wp_doing_ajax() ) {
+			$api             = new Flodesk_API();
+			$segment_options = $api->get_segments_options();
+		}
 
 		$widget->start_controls_section(
 			'section_flodesk',
@@ -108,7 +110,7 @@ class Flodesk_Elementor_Action extends Action_Base {
 				'label'       => __( 'Custom Fields Mapping', 'flodesk-elementor' ),
 				'type'        => Controls_Manager::REPEATER,
 				'fields'      => $cf_repeater->get_controls(),
-				'title_field' => '{{{ flodesk_custom_key }}} &larr; {{{ elementor_field_id }}}',
+				'title_field' => '{{ flodesk_custom_key }} &larr; {{ elementor_field_id }}',
 			)
 		);
 
@@ -148,22 +150,35 @@ class Flodesk_Elementor_Action extends Action_Base {
 				'label'       => __( 'Conditional Segment Mapping', 'flodesk-elementor' ),
 				'type'        => Controls_Manager::REPEATER,
 				'fields'      => $segment_repeater->get_controls(),
-				'title_field' => 'If {{{ field_id }}} == "{{{ field_value }}}" &rarr; Assign Segment',
+				'title_field' => 'If {{ field_id }} == "{{ field_value }}" &rarr; Assign Segment',
 			)
 		);
 
 		$widget->end_controls_section();
 	}
 
-	public function on_export( $element ) {}
+	public function on_export( $element ) {
+		unset(
+			$element['settings']['flodesk_email_field'],
+			$element['settings']['flodesk_first_name_field'],
+			$element['settings']['flodesk_last_name_field'],
+			$element['settings']['flodesk_static_segments'],
+			$element['settings']['flodesk_double_optin'],
+			$element['settings']['flodesk_custom_fields_map'],
+			$element['settings']['flodesk_conditional_segments']
+		);
+		return $element;
+	}
 
 	public function run( $record, $ajax_handler ) {
-		$settings = $record->get( 'form_settings' );
+		$settings   = $record->get( 'form_settings' );
 		$raw_fields = $record->get( 'fields' );
 
 		$fields = array();
 		foreach ( $raw_fields as $id => $field ) {
-			$fields[ $id ] = sanitize_text_field( $field['value'] );
+			$raw_val       = isset( $field['value'] ) ? $field['value'] : '';
+			$val_str       = is_array( $raw_val ) ? implode( ', ', array_map( 'strval', $raw_val ) ) : (string) $raw_val;
+			$fields[ $id ] = sanitize_text_field( $val_str );
 		}
 
 		$email_field_id      = ! empty( $settings['flodesk_email_field'] ) ? $settings['flodesk_email_field'] : 'email';
@@ -173,7 +188,7 @@ class Flodesk_Elementor_Action extends Action_Base {
 		$email = isset( $fields[ $email_field_id ] ) ? sanitize_email( $fields[ $email_field_id ] ) : '';
 
 		if ( empty( $email ) || ! is_email( $email ) ) {
-			$ajax_handler->add_admin_error_message( __( 'Flodesk Integration: Valid email is required.', 'flodesk-elementor' ) );
+			$this->report_failure( $ajax_handler, __( 'Valid email is required.', 'flodesk-elementor' ) );
 			return;
 		}
 
@@ -219,8 +234,12 @@ class Flodesk_Elementor_Action extends Action_Base {
 			'first_name'   => isset( $fields[ $first_name_field_id ] ) ? $fields[ $first_name_field_id ] : '',
 			'last_name'    => isset( $fields[ $last_name_field_id ] ) ? $fields[ $last_name_field_id ] : '',
 			'double_optin' => ( isset( $settings['flodesk_double_optin'] ) && 'yes' === $settings['flodesk_double_optin'] ),
-			'optin_ip'     => sanitize_text_field( $_SERVER['REMOTE_ADDR'] ?? '' ),
 		);
+
+		$remote_ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( '' !== $remote_ip && false !== filter_var( $remote_ip, FILTER_VALIDATE_IP ) ) {
+			$payload['optin_ip'] = $remote_ip;
+		}
 
 		if ( ! empty( $segment_ids ) ) {
 			$payload['segment_ids'] = $segment_ids;
@@ -234,7 +253,19 @@ class Flodesk_Elementor_Action extends Action_Base {
 		$result = $api->upsert_subscriber( $payload );
 
 		if ( is_wp_error( $result ) ) {
-			$ajax_handler->add_admin_error_message( 'Flodesk API Error: ' . $result->get_error_message() );
+			$this->report_failure( $ajax_handler, $result->get_error_message() );
+		}
+	}
+
+	/**
+	 * Log a failed sync and show it in the form response only to logged-in editors
+	 * so visitor submissions are not disrupted by Flodesk API errors.
+	 */
+	private function report_failure( $ajax_handler, $detail ) {
+		$detail = sanitize_text_field( (string) $detail );
+		error_log( 'Flodesk Elementor Integration: subscriber sync failed. ' . $detail );
+		if ( current_user_can( 'edit_posts' ) ) {
+			$ajax_handler->add_admin_error_message( 'Flodesk API Error: ' . $detail );
 		}
 	}
 }
